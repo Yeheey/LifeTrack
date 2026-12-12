@@ -1,0 +1,10 @@
+/.idea/
+/.hvigor/
+/.cxx/
+/node_modules/
+/oh_modules/
+/local.properties
+**/build/
+**/.preview/
+**/.test/
+*.log

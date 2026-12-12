@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "生活轨迹"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "习惯与饮水记录"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "LifeTrack"
+    }
+  ]
+}

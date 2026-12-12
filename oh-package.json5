@@ -1,0 +1,11 @@
+{
+  "modelVersion": "26.0.1",
+  "name": "lifetrack",
+  "version": "1.0.0",
+  "description": "Local habit and water tracker for HarmonyOS.",
+  "main": "",
+  "author": "",
+  "license": "Apache-2.0",
+  "dependencies": {},
+  "devDependencies": {}
+}

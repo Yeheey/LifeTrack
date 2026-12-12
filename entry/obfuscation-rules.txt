@@ -1,0 +1,2 @@
+# Obfuscation is disabled in build-profile.json5 so the learning build stays readable.
+# -disable-obfuscation

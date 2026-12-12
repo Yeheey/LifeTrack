@@ -5,6 +5,9 @@ import { GlobalContext } from './GlobalContext';
 const TAG = 'LifeTrack';
 const STORE_NAME = 'lifetrack';
 const DATA_KEY = 'store';
+const FLUSH_DELAY_MS: number = 500;
+
+let flushTimer: number = -1;
 
 export class StoreRead {
   ok: boolean = false;
@@ -57,9 +60,37 @@ export function writeStore(json: string): void {
       return;
     }
     store.putSync(DATA_KEY, json);
-    // flushSync 把今天的记录立刻落盘，杀进程后还能读回来。
-    store.flushSync();
+    scheduleFlush();
   } catch (err) {
     hilog.error(0x0000, TAG, 'write store failed: %{public}s', `${err}`);
   }
+}
+
+export function flushStoreNow(): void {
+  if (flushTimer >= 0) {
+    clearTimeout(flushTimer);
+    flushTimer = -1;
+  }
+  if (!GlobalContext.hasContext()) {
+    return;
+  }
+  try {
+    const store = openStore();
+    if (store === null) {
+      return;
+    }
+    store.flushSync();
+  } catch (err) {
+    hilog.error(0x0000, TAG, 'flush store failed: %{public}s', `${err}`);
+  }
+}
+
+function scheduleFlush(): void {
+  if (flushTimer >= 0) {
+    clearTimeout(flushTimer);
+  }
+  flushTimer = setTimeout(() => {
+    flushTimer = -1;
+    flushStoreNow();
+  }, FLUSH_DELAY_MS);
 }

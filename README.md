@@ -95,7 +95,7 @@
 
 **习惯**
 
-- 顶部改每日饮水目标，松手后立刻保存。
+- 顶部改每日饮水目标。步进器把新数值交给 `onGoalChange`，只有 `Index` 会写入目标并保存。
 - 点某一行进入编辑：名称最多 12 字，可选类型、图标、颜色、目标。
 - 「饮水」类型全局只能有一个。
 - 编辑里可以删除。习惯最多 20 个。
@@ -109,47 +109,50 @@
 
 ## 代码从哪看
 
-业务状态都在 `Index.ets`。页面只负责画，计算在 `model/`。
+界面状态在 `Index.ets`。打卡、跨天和统计在 `HabitStore`，其余计算在 `model/`。
 
 ```text
 entry/src/main/ets/
 ├── entryability/EntryAbility.ets    启动时把 UIAbilityContext 交给 GlobalContext
-├── pages/Index.ets                  @State、打卡、存盘、三个 Tab
+├── pages/Index.ets                  @State、弹窗校验、三个 Tab
 ├── components/
 │   ├── ProgressRing.ets             @Prop，饮水环
 │   ├── HabitCard.ets                @Prop，今日习惯卡片
-│   ├── NumberStepper.ets            @Link，目标和次数步进
-│   ├── HabitEditDialog.ets          @Link，添加 / 编辑弹窗
+│   ├── NumberStepper.ets            @Prop + onCommit，目标和次数步进
+│   ├── HabitEditDialog.ets          @Link，添加 / 编辑弹窗草稿
 │   ├── DashboardTab.ets             今日
 │   ├── HabitsTab.ets                习惯
 │   └── StatsBoard.ets               统计
 ├── model/
 │   ├── HabitModel.ets               习惯、每日记录、连续天数、JSON 读写
+│   ├── HabitStore.ets               打卡、跨天、统计、序列化
 │   ├── WaterModel.ets               饮水上下限
 │   └── StatsModel.ets               周 / 月完成率
 └── utils/
     ├── DateUtil.ets                 YYYY-MM-DD、周一、跨天
-    ├── StorageUtil.ets              Preferences
+    ├── StorageUtil.ets              Preferences，写入后防抖落盘
     ├── GlobalContext.ets            保存 Ability 上下文
     └── Theme.ets                    颜色
+
+entry/src/test/HabitLogic.test.ets   连续天数、读档、跨天
 ```
 
 建议阅读顺序：
 
 1. `Index.ets` 的 `build()`，看三个 Tab 怎么接状态。
-2. `addWater()`、`toggleHabit()`、`recompute()`，看一次点击之后数据怎么变。
-3. `HabitModel.ets` 的 `calcStreak()`。
-4. `StorageUtil.ets`，看为什么杀进程丢不了数据。
+2. `HabitStore.ets` 的 `addWater()`、`toggleHabit()`、`recompute()`，看一次点击之后数据怎么变。
+3. `HabitModel.ets` 的 `calcStreak()` 和 `indexRecords()`。
+4. `StorageUtil.ets`，看 `putSync` 和防抖后的 `flushSync`。
 
 ### 状态装饰器分别在哪
 
 | 装饰器 | 位置 | 作用 |
 | --- | --- | --- |
 | `@State` | `Index` | 习惯列表、今日饮水量、饮水目标、统计结果。变了就重绘 |
-| `@Prop` | `ProgressRing`、`HabitCard`、两个页面组件 | 父组件把数据传下来，子组件只读 |
-| `@Link` | `NumberStepper`、`HabitEditDialog`，以及「习惯」页的饮水目标 | 子组件改数值，父组件的 `@State` 一起变 |
+| `@Prop` | `ProgressRing`、`HabitCard`、`NumberStepper`、「习惯」页的饮水目标 | 父组件把数据传下来。步进器改数值时走 `onCommit`，不直接改父状态 |
+| `@Link` | `HabitEditDialog` 的名称、目标、类型、图标、颜色 | 弹窗改的是草稿。点保存后，父组件再写入 `HabitStore` |
 
-V1 有个坑，代码里按这个处理了：只改 `this.habits[i].isDoneToday` 往往不会刷新界面。`recompute()` 会克隆出新的习惯对象，再把整个数组赋回 `this.habits`。
+V1 有个坑，代码里按这个处理了：只改 `habits[i].isDoneToday` 往往不会刷新界面。`HabitStore.recompute()` 会克隆出新的习惯对象，`Index.publish()` 再把整个数组赋回 `this.habits`。
 
 `build()` 里不要写存盘、读盘或日期推算。那些在 `aboutToAppear()`、`onPageShow()` 和点击回调里。
 
@@ -161,11 +164,11 @@ V1 有个坑，代码里按这个处理了：只改 `this.habits[i].isDoneToday`
 - 键：`store`
 - 值：一整份 JSON 字符串
 
-每次打卡、改目标、增删习惯都会 `putSync` 然后 `flushSync`。`flushSync` 是为了进程被杀掉时，内存里的修改已经落盘。
+每次打卡、改目标、增删习惯都会 `putSync`，Preferences 里马上是最新 JSON。`flushSync` 防抖约 500ms，连续点击合并成一次落盘。离开页面（`onPageHide`）或页面销毁（`aboutToDisappear`）会立刻 `flushStoreNow()`。进程如果刚好在这 500ms 内被杀掉，最多丢掉还没 flush 的最后一次修改。
 
-JSON 里只存稳定字段：习惯 id、名称、类型、目标、图标、颜色、创建日期，以及每日记录（日期、饮水量、每个习惯的完成次数）。「今天完成了没有」和连续天数不存，打开时用记录重算。历史记录保留最近 180 天。
+JSON 里只存稳定字段：习惯 id、名称、类型、目标、图标、颜色、创建日期，以及每日记录（日期、饮水量、每个习惯的完成次数）。「今天完成了没有」和连续天数不存，打开时用记录重算。历史记录保留最近 180 天。创建日如果是空的或不是 `YYYY-MM-DD`，读档时改用应用的 `createdAt`。
 
-同一天反复打开不会清空今天。`onPageShow()` 发现日期变了，才按新的一天重算。应用一直停在前台跨过零点时，下一次打卡前会先把日期滚到今天。
+同一天反复打开不会清空今天。`onPageShow()` 发现日期变了，才按新的一天重算。页面停在前台时，定时器会对准下一次零点后再检查；日期变了就刷新标题和进度环，这次刷新不写盘。
 
 ### 连续天数
 
@@ -209,7 +212,7 @@ $env:DEVECO_SDK_HOME = 'E:\Software\DevEco Studio\sdk'
 示例只给预览器。真机第一次会创建 4 个默认习惯，饮水量是 0。
 
 **改了卡片里的字段，界面不动。**  
-回到 `Index.recompute()`，确认是替换了整个 `habits` 数组，而不是改原对象的某个字段。
+回到 `HabitStore.recompute()`，确认是替换了整个 `habits` 数组，再由 `Index.publish()` 赋回 `@State`。
 
 **弹窗里改了字，点保存没反应。**  
 名称不能为空，最长 12 个字。已经有一个饮水习惯时，不能再加第二个。失败时会 toast，弹窗保持打开。
@@ -222,3 +225,52 @@ $env:DEVECO_SDK_HOME = 'E:\Software\DevEco Studio\sdk'
 
 **ArkTS 编译报 `any` / `unknown`。**  
 不要把 `JSON.parse` 的结果存成 `ESObject` 再到处传。本工程在 `parseStore()` 里转成 `PersistRoot`，再逐项抄进新的 class 实例。
+
+## 优化记录
+
+### 记录按日期索引
+
+`calcStreak()` 和周/月统计原来每一天都用 `findRecord()` 扫记录数组。习惯多、连续天数往回看时，一次点击会做很多次字符串比较。
+
+`HabitStore.recompute()` 开头调用 `indexRecords()`，建成 `HashMap<日期, DailyRecord>`。连续天数和统计改走 `lookupRecord()`。同一次刷新只建一张表。
+
+### 落盘防抖
+
+`writeStore()` 保留立刻 `putSync`。`flushSync` 推迟约 500ms，期间再次写入会重新计时。`onPageHide()` 和 `aboutToDisappear()` 兜底 flush。正常切后台或退出不会丢数据。进程在防抖窗口内被杀掉时，最多丢失最后一次修改。
+
+### 周 / 月按当前页签计算
+
+`recompute()` 只计算正在看的范围。切到另一个页签时，`selectRange()` 发现那一份统计还没跟上这次数据，再补算。
+
+### 去掉无效的 @Observed
+
+`Habit`、`DailyRecord`、`HabitCount`、`DayMark`、`HabitStat` 标过 `@Observed`，但没有任何组件使用 `@ObjectLink`，装饰器不生效，已经删除。
+
+界面仍是 V1：`@State`、`@Prop`，弹窗草稿用 `@Link`。派生字段继续靠替换数组刷新。编辑弹窗还绑在 V1 的 `@Link` 上，这次没有整页迁到 `@ObservedV2` / `@ComponentV2`。
+
+### 页面和逻辑分开
+
+打卡、改目标、增删、跨天、统计、序列化在 `HabitStore`。`Index` 负责界面状态、弹窗校验，以及把 store 的结果赋回 `@State`。
+
+`entry/src/test/HabitLogic.test.ets` 覆盖这些纯逻辑：
+
+- 今天和昨天都完成，连续天数是 2。
+- 昨天没完成、今天完成，从 1 重新数。
+- 今天还没完成、昨天完成，连续天数留着昨天的。
+- `createdDate` 为空时连续天数返回 0，不会一路数到 400 天上限。
+- 读档时空的创建日回退到 `createdAt`。
+- 跨到新的一天后，今天饮水量是 0，昨天的连续天数还在。
+
+在 DevEco 里对这个文件运行 Local Test。模块依赖 `@ohos/hypium`。
+
+### 饮水目标单向写入
+
+「习惯」页不再用 `$waterGoal`。步进器回调 `onGoalChange(value)`，`Index.onWaterGoalChange()` 调用 `HabitStore.setWaterGoal()`。编辑喝水习惯并保存时，也走这一个方法，再 `recompute()`。喝水习惯的目标次数由重算时写回，和进度环用同一个数。
+
+### 创建日校验
+
+空字符串比任何 `YYYY-MM-DD` 都小，`cursor < habit.createdDate` 会一直为假，连续天数会顶到 400。`parseStore()` 发现创建日不合法时，改用应用的 `createdAt`；`createdAt` 也不合法时用当天。`calcStreak()` 如果仍然拿到非法日期，直接返回 0。
+
+### 前台跨零点
+
+`rollTo()` 会在点击时把日期滚到今天。页面如果一直停在前台，零点后标题和进度环也会自己更新：`aboutToAppear()` 把定时器对准下一次 00:00:02，到点调用 `rollTo()`。只刷新界面，不写盘。离开页面时清掉定时器。

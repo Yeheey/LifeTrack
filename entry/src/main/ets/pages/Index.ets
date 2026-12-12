@@ -4,30 +4,21 @@ import { HabitEditDialog } from '../components/HabitEditDialog';
 import { HabitsTab } from '../components/HabitsTab';
 import { StatsBoard } from '../components/StatsBoard';
 import {
-  DailyRecord,
   Habit,
-  HabitCount,
   HabitType,
   MAX_HABITS,
   MAX_NAME_LENGTH,
-  calcStreak,
-  cloneHabit,
-  countOf,
-  createDefaultHabits,
-  createId,
-  findRecord,
   habitsFromPersist,
   normalizeTarget,
   parseHabitType,
-  parseStore,
-  pruneRecords,
-  serializeStore
+  parseStore
 } from '../model/HabitModel';
-import { DayMark, HabitStat, StatsPack, buildStats } from '../model/StatsModel';
-import { WaterLimit, clampWater } from '../model/WaterModel';
-import { addDays, formatTitle, greeting, today } from '../utils/DateUtil';
+import { HabitStore } from '../model/HabitStore';
+import { DayMark, HabitStat } from '../model/StatsModel';
+import { WaterLimit } from '../model/WaterModel';
+import { greeting, today } from '../utils/DateUtil';
 import { GlobalContext } from '../utils/GlobalContext';
-import { readStore, writeStore } from '../utils/StorageUtil';
+import { flushStoreNow, readStore, writeStore } from '../utils/StorageUtil';
 import { Theme } from '../utils/Theme';
 
 const TAG = 'LifeTrack';
@@ -58,12 +49,9 @@ struct Index {
   @State draftColor: string = Theme.custom;
   @State editing: boolean = false;
 
-  private records: DailyRecord[] = [];
-  private createdAt: string = '';
-  private loadedDate: string = '';
+  private store: HabitStore = new HabitStore();
   private editingId: string = '';
-  private weekPack: StatsPack = new StatsPack();
-  private monthPack: StatsPack = new StatsPack();
+  private dayTimer: number = -1;
   private dialogController: CustomDialogController = new CustomDialogController({
     builder: HabitEditDialog({
       name: $draftName,
@@ -82,10 +70,20 @@ struct Index {
 
   aboutToAppear(): void {
     this.loadData();
+    this.armDayWatch();
   }
 
   onPageShow(): void {
     this.loadData();
+  }
+
+  onPageHide(): void {
+    flushStoreNow();
+  }
+
+  aboutToDisappear(): void {
+    this.disarmDayWatch();
+    flushStoreNow();
   }
 
   build() {
@@ -109,9 +107,9 @@ struct Index {
 
           TabContent() {
             HabitsTab({
-              waterGoal: $waterGoal,
+              waterGoal: this.waterGoal,
               habits: this.habits,
-              onGoalCommit: (): void => this.onWaterGoalCommit(),
+              onGoalChange: (value: number): void => this.onWaterGoalChange(value),
               onEdit: (id: string): void => this.openEdit(id),
               onAdd: (): void => this.openAdd()
             })
@@ -180,157 +178,73 @@ struct Index {
 
   private loadData(): void {
     const current = today();
-    if (this.loaded && this.loadedDate === current) {
+    if (this.loaded && this.store.loadedDate === current) {
       this.greetingText = greeting(new Date().getHours());
       return;
     }
     if (!GlobalContext.hasContext()) {
-      // 预览器没有 Ability 上下文，只放一份示例，不写 Preferences。
-      this.applyPreview();
+      this.store.usePreview(current);
+      this.publish();
       return;
     }
     const read = readStore();
     if (!read.ok) {
-      this.applyDefaults();
+      this.store.useDefaults(current);
+      this.publish();
       return;
     }
     if (read.raw.length === 0) {
-      this.applyDefaults();
+      this.store.useDefaults(current);
+      this.publish();
       this.persist();
       return;
     }
     const data = parseStore(read.raw);
     if (data === null) {
-      this.applyDefaults();
+      this.store.useDefaults(current);
+      this.publish();
       this.persist();
       return;
     }
-    this.createdAt = data.createdAt.length === 0 ? current : data.createdAt;
-    this.waterGoal = data.waterGoal;
-    this.habits = habitsFromPersist(data.habits);
-    this.records = data.records;
-    this.recompute();
-  }
-
-  private applyDefaults(): void {
-    const current = today();
-    this.createdAt = current;
-    this.waterGoal = WaterLimit.DEFAULT_GOAL;
-    this.habits = createDefaultHabits(current);
-    this.records = [];
-    this.recompute();
-  }
-
-  private applyPreview(): void {
-    const current = today();
-    const previous = addDays(current, -1);
-    this.createdAt = previous;
-    this.waterGoal = WaterLimit.DEFAULT_GOAL;
-    this.habits = createDefaultHabits(previous);
-    const yesterdayRecord = new DailyRecord();
-    yesterdayRecord.date = previous;
-    yesterdayRecord.totalWater = WaterLimit.DEFAULT_GOAL;
-    const todayRecord = new DailyRecord();
-    todayRecord.date = current;
-    todayRecord.totalWater = 750;
-    for (let i = 0; i < this.habits.length; i++) {
-      const habit = this.habits[i];
-      if (habit.type === HabitType.WATER || habit.type === HabitType.CUSTOM) {
-        continue;
-      }
-      const yesterdayItem = new HabitCount();
-      yesterdayItem.habitId = habit.id;
-      yesterdayItem.count = habit.targetCount;
-      yesterdayRecord.items.push(yesterdayItem);
-      if (habit.type !== HabitType.DIET) {
-        continue;
-      }
-      const todayItem = new HabitCount();
-      todayItem.habitId = habit.id;
-      todayItem.count = 1;
-      todayRecord.items.push(todayItem);
-    }
-    this.records = [yesterdayRecord, todayRecord];
-    this.recompute();
+    const createdAt = data.createdAt.length === 0 ? current : data.createdAt;
+    this.store.load(createdAt, data.waterGoal, habitsFromPersist(data.habits), data.records);
+    this.store.recompute(current);
+    this.publish();
   }
 
   private addWater(amount: number): void {
-    if (amount === 0) {
+    if (!this.store.addWater(amount, today())) {
       return;
     }
-    this.rollDateIfNeeded();
-    const record = this.getOrCreateToday();
-    const next = clampWater(record.totalWater, amount);
-    if (next === record.totalWater) {
-      return;
-    }
-    record.totalWater = next;
-    this.recompute();
+    this.publish();
     this.persist();
   }
 
   private toggleHabit(id: string): void {
-    const habit = this.findHabit(id);
-    if (habit === null || habit.type === HabitType.WATER) {
+    if (!this.store.toggleHabit(id, today())) {
       return;
     }
-    this.rollDateIfNeeded();
-    const record = this.getOrCreateToday();
-    const item = this.getOrCreateItem(record, id);
-    if (habit.targetCount <= 1) {
-      item.count = item.count >= 1 ? 0 : 1;
-      this.recompute();
-      this.persist();
-      return;
-    }
-    if (item.count >= habit.targetCount) {
-      item.count = 0;
-      this.recompute();
-      this.persist();
-      return;
-    }
-    item.count += 1;
-    this.recompute();
+    this.publish();
     this.persist();
   }
 
   private stepHabit(id: string, delta: number): void {
-    if (delta === 0) {
+    if (!this.store.stepHabit(id, delta, today())) {
       return;
     }
-    const habit = this.findHabit(id);
-    if (habit === null) {
-      return;
-    }
-    if (habit.type === HabitType.WATER) {
-      this.addWater(delta);
-      return;
-    }
-    this.rollDateIfNeeded();
-    const record = this.getOrCreateToday();
-    const item = this.getOrCreateItem(record, id);
-    let next = item.count + delta;
-    if (next < 0) {
-      next = 0;
-    }
-    if (next > habit.targetCount) {
-      next = habit.targetCount;
-    }
-    if (next === item.count) {
-      return;
-    }
-    item.count = next;
-    this.recompute();
+    this.publish();
     this.persist();
   }
 
-  private onWaterGoalCommit(): void {
-    this.recompute();
+  private onWaterGoalChange(value: number): void {
+    this.store.setWaterGoal(value);
+    this.store.recompute(today());
+    this.publish();
     this.persist();
   }
 
   private openAdd(): void {
-    if (this.habits.length >= MAX_HABITS) {
+    if (this.store.habits.length >= MAX_HABITS) {
       this.toast('最多添加 20 个习惯');
       return;
     }
@@ -345,7 +259,7 @@ struct Index {
   }
 
   private openEdit(id: string): void {
-    const habit = this.findHabit(id);
+    const habit = this.store.findHabit(id);
     if (habit === null) {
       return;
     }
@@ -371,20 +285,20 @@ struct Index {
     }
     const type = parseHabitType(this.draftType);
     const target = normalizeTarget(type, this.draftTarget);
-    if (type === HabitType.WATER && this.hasOtherWater(this.editingId)) {
+    if (type === HabitType.WATER && this.store.hasOtherWater(this.editingId)) {
       this.toast('饮水习惯只能保留一个');
       return;
     }
-    if (this.editingId.length === 0 && this.habits.length >= MAX_HABITS) {
+    if (this.editingId.length === 0 && this.store.habits.length >= MAX_HABITS) {
       this.toast('最多添加 20 个习惯');
       return;
     }
     if (this.editingId.length === 0) {
-      this.insertHabit(name, type, target);
+      this.store.insertHabit(name, type, target, this.draftIcon, this.draftColor, today());
       this.finishEdit(type, target);
       return;
     }
-    if (!this.updateHabit(name, type, target)) {
+    if (!this.store.updateHabit(this.editingId, name, type, target, this.draftIcon, this.draftColor)) {
       this.toast('没找到这个习惯');
       return;
     }
@@ -393,10 +307,11 @@ struct Index {
 
   private finishEdit(type: HabitType, target: number): void {
     if (type === HabitType.WATER) {
-      this.waterGoal = target;
+      this.store.setWaterGoal(target);
     }
     this.dialogController.close();
-    this.recompute();
+    this.store.recompute(today());
+    this.publish();
     this.persist();
   }
 
@@ -404,192 +319,70 @@ struct Index {
     if (this.editingId.length === 0) {
       return;
     }
-    const removedId = this.editingId;
-    const next: Habit[] = [];
-    for (let i = 0; i < this.habits.length; i++) {
-      if (this.habits[i].id === removedId) {
-        continue;
-      }
-      next.push(this.habits[i]);
-    }
-    this.habits = next;
-    this.stripHabit(removedId);
+    this.store.deleteHabit(this.editingId);
     this.editingId = '';
     this.editing = false;
     this.dialogController.close();
-    this.recompute();
+    this.store.recompute(today());
+    this.publish();
     this.persist();
   }
 
-  private insertHabit(name: string, type: HabitType, target: number): void {
-    const habit = new Habit();
-    habit.id = createId();
-    habit.name = name;
-    habit.type = type;
-    habit.targetCount = target;
-    habit.icon = this.draftIcon;
-    habit.color = this.draftColor;
-    habit.createdDate = today();
-    const next: Habit[] = [];
-    for (let i = 0; i < this.habits.length; i++) {
-      next.push(this.habits[i]);
-    }
-    next.push(habit);
-    this.habits = next;
-  }
-
-  private updateHabit(name: string, type: HabitType, target: number): boolean {
-    const next: Habit[] = [];
-    let found = false;
-    for (let i = 0; i < this.habits.length; i++) {
-      const current = this.habits[i];
-      if (current.id !== this.editingId) {
-        next.push(current);
-        continue;
-      }
-      const copy = cloneHabit(current);
-      copy.name = name;
-      copy.type = type;
-      copy.targetCount = target;
-      copy.icon = this.draftIcon;
-      copy.color = this.draftColor;
-      next.push(copy);
-      found = true;
-    }
-    if (!found) {
-      return false;
-    }
-    this.habits = next;
-    return true;
-  }
-
-  private rollDateIfNeeded(): void {
-    if (this.loadedDate === today()) {
+  private selectRange(mode: string): void {
+    if (!this.store.selectRange(mode)) {
       return;
     }
-    this.recompute();
+    this.publish();
   }
 
-  // 改数组里某个对象的字段，V1 不一定会刷新界面。这里换成新数组，进度环和卡片才会跟着变。
-  private recompute(): void {
-    const current = today();
-    this.loadedDate = current;
-    this.greetingText = greeting(new Date().getHours());
-    this.dateLabel = formatTitle(current);
-    const todayRecord = findRecord(this.records, current);
-    const water = todayRecord === null ? 0 : todayRecord.totalWater;
-    const next: Habit[] = [];
-    let color = Theme.water;
-    for (let i = 0; i < this.habits.length; i++) {
-      const copy = cloneHabit(this.habits[i]);
-      if (copy.type === HabitType.WATER) {
-        copy.targetCount = this.waterGoal;
-        copy.currentCount = water;
-        copy.isDoneToday = water >= this.waterGoal && this.waterGoal > 0;
-        color = copy.color;
-      } else {
-        copy.currentCount = countOf(todayRecord, copy.id);
-        copy.isDoneToday = copy.targetCount > 0 && copy.currentCount >= copy.targetCount;
-      }
-      copy.streak = calcStreak(copy, this.records, current, this.waterGoal);
-      next.push(copy);
-    }
-    this.habits = next;
-    this.todayWater = water;
-    this.ringColor = color;
-    this.weekPack = buildStats('week', current, this.createdAt, this.waterGoal, next, this.records);
-    this.monthPack = buildStats('month', current, this.createdAt, this.waterGoal, next, this.records);
-    this.publishStats();
-    this.loaded = true;
-  }
-
-  private publishStats(): void {
-    const pack = this.rangeMode === 'month' ? this.monthPack : this.weekPack;
+  private publish(): void {
+    this.habits = this.store.habits;
+    this.todayWater = this.store.todayWater;
+    this.waterGoal = this.store.waterGoal;
+    this.greetingText = this.store.greetingText;
+    this.dateLabel = this.store.dateLabel;
+    this.ringColor = this.store.ringColor;
+    this.rangeMode = this.store.rangeMode;
+    const pack = this.store.activeStats;
     this.viewLabel = pack.label;
     this.viewRate = pack.completionRate;
     this.viewWaterRate = pack.waterRate;
     this.viewStreak = pack.bestStreak;
     this.viewDays = pack.days;
     this.viewHabits = pack.habits;
-  }
-
-  private selectRange(mode: string): void {
-    if (this.rangeMode === mode) {
-      return;
-    }
-    this.rangeMode = mode;
-    this.publishStats();
+    this.loaded = true;
   }
 
   private persist(): void {
     if (!GlobalContext.hasContext()) {
       return;
     }
-    this.records = pruneRecords(this.records, today());
-    const json = serializeStore(this.createdAt, this.waterGoal, this.habits, this.records);
-    writeStore(json);
+    writeStore(this.store.toJson(today()));
   }
 
-  private getOrCreateToday(): DailyRecord {
-    const current = today();
-    const found = findRecord(this.records, current);
-    if (found !== null) {
-      return found;
+  private armDayWatch(): void {
+    this.disarmDayWatch();
+    const now = new Date();
+    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 2);
+    let delay = next.getTime() - now.getTime();
+    if (delay < 1000) {
+      delay = 1000;
     }
-    const created = new DailyRecord();
-    created.date = current;
-    this.records.push(created);
-    return created;
+    this.dayTimer = setTimeout(() => {
+      this.dayTimer = -1;
+      if (this.store.rollTo(today())) {
+        this.publish();
+      }
+      this.armDayWatch();
+    }, delay);
   }
 
-  private getOrCreateItem(record: DailyRecord, habitId: string): HabitCount {
-    for (let i = 0; i < record.items.length; i++) {
-      if (record.items[i].habitId !== habitId) {
-        continue;
-      }
-      return record.items[i];
+  private disarmDayWatch(): void {
+    if (this.dayTimer < 0) {
+      return;
     }
-    const created = new HabitCount();
-    created.habitId = habitId;
-    record.items.push(created);
-    return created;
-  }
-
-  private findHabit(id: string): Habit | null {
-    for (let i = 0; i < this.habits.length; i++) {
-      if (this.habits[i].id === id) {
-        return this.habits[i];
-      }
-    }
-    return null;
-  }
-
-  private hasOtherWater(editingId: string): boolean {
-    for (let i = 0; i < this.habits.length; i++) {
-      const habit = this.habits[i];
-      if (habit.type !== HabitType.WATER) {
-        continue;
-      }
-      if (habit.id === editingId) {
-        continue;
-      }
-      return true;
-    }
-    return false;
-  }
-
-  private stripHabit(id: string): void {
-    for (let i = 0; i < this.records.length; i++) {
-      const record = this.records[i];
-      const kept: HabitCount[] = [];
-      for (let j = 0; j < record.items.length; j++) {
-        if (record.items[j].habitId === id) {
-          continue;
-        }
-        kept.push(record.items[j]);
-      }
-      record.items = kept;
-    }
+    clearTimeout(this.dayTimer);
+    this.dayTimer = -1;
   }
 
   private toast(message: string): void {

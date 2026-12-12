@@ -7,9 +7,9 @@ import {
   startOfMonth,
   startOfWeek
 } from '../utils/DateUtil';
-import { DailyRecord, Habit, findRecord, isHabitDone } from './HabitModel';
+import { HashMap } from '@kit.ArkTS';
+import { DailyRecord, Habit, isHabitDone, lookupRecord } from './HabitModel';
 
-@Observed
 export class DayMark {
   date: string = '';
   label: string = '';
@@ -20,7 +20,6 @@ export class DayMark {
   isPadding: boolean = false;
 }
 
-@Observed
 export class HabitStat {
   id: string = '';
   name: string = '';
@@ -42,7 +41,7 @@ export class StatsPack {
 }
 
 export function buildStats(mode: string, today: string, appCreatedAt: string, waterGoal: number, habits: Habit[],
-  records: DailyRecord[]): StatsPack {
+  records: HashMap<string, DailyRecord>): StatsPack {
   const pack = new StatsPack();
   const dates = rangeDates(mode, today);
   const startDate = dates[0];
@@ -83,7 +82,7 @@ function rangeDates(mode: string, today: string): string[] {
 }
 
 function monthMarks(today: string, appCreatedAt: string, waterGoal: number, habits: Habit[],
-  records: DailyRecord[]): DayMark[] {
+  records: HashMap<string, DailyRecord>): DayMark[] {
   const marks: DayMark[] = [];
   const start = startOfMonth(today);
   const weekday = parseDate(start).getDay();
@@ -102,7 +101,7 @@ function monthMarks(today: string, appCreatedAt: string, waterGoal: number, habi
 }
 
 function marksFor(dates: string[], today: string, appCreatedAt: string, waterGoal: number, habits: Habit[],
-  records: DailyRecord[]): DayMark[] {
+  records: HashMap<string, DailyRecord>): DayMark[] {
   const marks: DayMark[] = [];
   for (let i = 0; i < dates.length; i++) {
     marks.push(makeMark(dates[i], today, appCreatedAt, waterGoal, habits, records));
@@ -111,7 +110,7 @@ function marksFor(dates: string[], today: string, appCreatedAt: string, waterGoa
 }
 
 function makeMark(date: string, today: string, appCreatedAt: string, waterGoal: number, habits: Habit[],
-  records: DailyRecord[]): DayMark {
+  records: HashMap<string, DailyRecord>): DayMark {
   const mark = new DayMark();
   mark.date = date;
   mark.label = `${parseDate(date).getDate()}`;
@@ -124,7 +123,7 @@ function makeMark(date: string, today: string, appCreatedAt: string, waterGoal: 
     mark.isBeforeStart = true;
     return mark;
   }
-  const record = findRecord(records, date);
+  const record = lookupRecord(records, date);
   let eligible = 0;
   let done = 0;
   for (let i = 0; i < habits.length; i++) {
@@ -147,7 +146,7 @@ function makeMark(date: string, today: string, appCreatedAt: string, waterGoal: 
 }
 
 function completionRate(dates: string[], today: string, appCreatedAt: string, waterGoal: number, habits: Habit[],
-  records: DailyRecord[]): number {
+  records: HashMap<string, DailyRecord>): number {
   let done = 0;
   let total = 0;
   for (let i = 0; i < dates.length; i++) {
@@ -155,7 +154,7 @@ function completionRate(dates: string[], today: string, appCreatedAt: string, wa
     if (date > today || date < appCreatedAt) {
       continue;
     }
-    const record = findRecord(records, date);
+    const record = lookupRecord(records, date);
     for (let j = 0; j < habits.length; j++) {
       const habit = habits[j];
       if (date < habit.createdDate) {
@@ -172,7 +171,7 @@ function completionRate(dates: string[], today: string, appCreatedAt: string, wa
 }
 
 function waterRate(dates: string[], today: string, appCreatedAt: string, waterGoal: number,
-  records: DailyRecord[]): number {
+  records: HashMap<string, DailyRecord>): number {
   let hit = 0;
   let total = 0;
   for (let i = 0; i < dates.length; i++) {
@@ -181,7 +180,7 @@ function waterRate(dates: string[], today: string, appCreatedAt: string, waterGo
       continue;
     }
     total += 1;
-    const record = findRecord(records, date);
+    const record = lookupRecord(records, date);
     if (record === null || record.totalWater < waterGoal) {
       continue;
     }
@@ -191,7 +190,7 @@ function waterRate(dates: string[], today: string, appCreatedAt: string, waterGo
 }
 
 function habitStats(dates: string[], today: string, appCreatedAt: string, waterGoal: number, habits: Habit[],
-  records: DailyRecord[]): HabitStat[] {
+  records: HashMap<string, DailyRecord>): HabitStat[] {
   const stats: HabitStat[] = [];
   for (let i = 0; i < habits.length; i++) {
     const habit = habits[i];
@@ -209,7 +208,7 @@ function habitStats(dates: string[], today: string, appCreatedAt: string, waterG
         continue;
       }
       total += 1;
-      if (!isHabitDone(habit, findRecord(records, date), waterGoal)) {
+      if (!isHabitDone(habit, lookupRecord(records, date), waterGoal)) {
         continue;
       }
       done += 1;

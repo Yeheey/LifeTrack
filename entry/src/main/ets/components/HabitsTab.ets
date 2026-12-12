@@ -5,9 +5,12 @@ import { NumberStepper } from './NumberStepper';
 
 @Component
 export struct HabitsTab {
-  @Link waterGoal: number;
+  @Prop waterGoal: number = WaterLimit.DEFAULT_GOAL;
   @Prop habits: Habit[] = [];
-  onGoalCommit: () => void = (): void => {
+  onGoalChange: (value: number) => void = (value: number): void => {
+    if (value < 0) {
+      return;
+    }
   };
   onEdit: (id: string) => void = (id: string): void => {
     if (id.length === 0) {
@@ -44,12 +47,12 @@ export struct HabitsTab {
               .fontColor(Theme.muted)
               .margin({ top: 4, bottom: 12 })
             NumberStepper({
-              value: $waterGoal,
+              value: this.waterGoal,
               min: WaterLimit.MIN_GOAL,
               max: WaterLimit.MAX_GOAL,
               step: WaterLimit.GOAL_STEP,
               unit: 'ml',
-              onCommit: (): void => this.onGoalCommit()
+              onCommit: (next: number): void => this.onGoalChange(next)
             })
           }
           .width('100%')

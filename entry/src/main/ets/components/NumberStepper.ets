@@ -2,12 +2,15 @@ import { Theme } from '../utils/Theme';
 
 @Component
 export struct NumberStepper {
-  @Link value: number;
+  @Prop value: number = 0;
   @Prop min: number = 1;
   @Prop max: number = 20;
   @Prop step: number = 1;
   @Prop unit: string = '';
-  onCommit: () => void = (): void => {
+  onCommit: (next: number) => void = (next: number): void => {
+    if (next < 0) {
+      return;
+    }
   };
 
   private bump(delta: number): void {
@@ -18,8 +21,7 @@ export struct NumberStepper {
     if (next > this.max) {
       return;
     }
-    this.value = next;
-    this.onCommit();
+    this.onCommit(next);
   }
 
   private label(): string {

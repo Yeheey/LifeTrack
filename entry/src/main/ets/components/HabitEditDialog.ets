@@ -145,10 +145,13 @@ export struct HabitEditDialog {
             .fontColor(Theme.ink)
             .layoutWeight(1)
           NumberStepper({
-            value: $target,
+            value: this.target,
             min: this.typeValue === HabitType.WATER ? WaterLimit.MIN_GOAL : 1,
             max: this.typeValue === HabitType.WATER ? WaterLimit.MAX_GOAL : 20,
-            step: this.typeValue === HabitType.WATER ? WaterLimit.GOAL_STEP : 1
+            step: this.typeValue === HabitType.WATER ? WaterLimit.GOAL_STEP : 1,
+            onCommit: (next: number): void => {
+              this.target = next;
+            }
           })
         }
         .width('100%')

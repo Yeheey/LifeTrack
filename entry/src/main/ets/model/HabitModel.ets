@@ -1,6 +1,6 @@
-import { util } from '@kit.ArkTS';
+import { HashMap, util } from '@kit.ArkTS';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { addDays, isDateKey } from '../utils/DateUtil';
+import { addDays, isDateKey, today } from '../utils/DateUtil';
 import { Theme } from '../utils/Theme';
 import { clampGoal } from './WaterModel';
 
@@ -18,20 +18,17 @@ export const MAX_NAME_LENGTH: number = 12;
 export const HISTORY_DAYS: number = 180;
 const STREAK_LIMIT: number = 400;
 
-@Observed
 export class HabitCount {
   habitId: string = '';
   count: number = 0;
 }
 
-@Observed
 export class DailyRecord {
   date: string = '';
   totalWater: number = 0;
   items: HabitCount[] = [];
 }
 
-@Observed
 export class Habit {
   id: string = '';
   name: string = '';
@@ -187,6 +184,30 @@ export function findRecord(records: DailyRecord[], date: string): DailyRecord | 
   return null;
 }
 
+export function indexRecords(records: DailyRecord[]): HashMap<string, DailyRecord> {
+  const index = new HashMap<string, DailyRecord>();
+  for (let i = 0; i < records.length; i++) {
+    try {
+      index.set(records[i].date, records[i]);
+    } catch (err) {
+      hilog.error(0x0000, TAG, 'index record failed: %{public}s', `${err}`);
+    }
+  }
+  return index;
+}
+
+export function lookupRecord(index: HashMap<string, DailyRecord>, date: string): DailyRecord | null {
+  try {
+    if (!index.hasKey(date)) {
+      return null;
+    }
+    return index.get(date);
+  } catch (err) {
+    hilog.error(0x0000, TAG, 'lookup record failed: %{public}s', `${err}`);
+    return null;
+  }
+}
+
 export function countOf(record: DailyRecord | null, habitId: string): number {
   if (record === null) {
     return 0;
@@ -213,9 +234,13 @@ export function isHabitDone(habit: Habit, record: DailyRecord | null, waterGoal:
 }
 
 // 不在点击时直接 streak++。从今天往回看连续完成的日子，漏掉的那天会把连续天数打断。
-export function calcStreak(habit: Habit, records: DailyRecord[], today: string, waterGoal: number): number {
+export function calcStreak(habit: Habit, records: HashMap<string, DailyRecord>, today: string,
+  waterGoal: number): number {
+  if (!isDateKey(habit.createdDate)) {
+    return 0;
+  }
   let cursor = today;
-  if (!isHabitDone(habit, findRecord(records, today), waterGoal)) {
+  if (!isHabitDone(habit, lookupRecord(records, today), waterGoal)) {
     cursor = addDays(today, -1);
   }
   let streak = 0;
@@ -223,7 +248,7 @@ export function calcStreak(habit: Habit, records: DailyRecord[], today: string, 
     if (cursor < habit.createdDate) {
       return streak;
     }
-    if (!isHabitDone(habit, findRecord(records, cursor), waterGoal)) {
+    if (!isHabitDone(habit, lookupRecord(records, cursor), waterGoal)) {
       return streak;
     }
     streak += 1;
@@ -289,7 +314,7 @@ export function habitsFromPersist(items: PersistHabit[]): Habit[] {
     habit.targetCount = normalizeTarget(habit.type, src.targetCount);
     habit.icon = src.icon.length === 0 ? '✨' : src.icon;
     habit.color = src.color.length === 0 ? Theme.custom : src.color;
-    habit.createdDate = src.createdDate;
+    habit.createdDate = isDateKey(src.createdDate) ? src.createdDate : today();
     habits.push(habit);
   }
   return habits;
@@ -330,11 +355,12 @@ function toPersistHabit(habit: Habit): PersistHabit {
 function sanitize(source: PersistRoot): PersistRoot {
   const root = new PersistRoot();
   root.version = numberOf(source.version, 1);
-  root.createdAt = textOf(source.createdAt);
+  const createdAt = textOf(source.createdAt);
+  root.createdAt = isDateKey(createdAt) ? createdAt : today();
   root.waterGoal = clampGoal(numberOf(source.waterGoal, 2000));
   if (Array.isArray(source.habits)) {
     for (let i = 0; i < source.habits.length; i++) {
-      const habit = copyHabit(source.habits[i]);
+      const habit = copyHabit(source.habits[i], root.createdAt);
       if (habit === null) {
         continue;
       }
@@ -354,7 +380,7 @@ function sanitize(source: PersistRoot): PersistRoot {
   return root;
 }
 
-function copyHabit(source: PersistHabit): PersistHabit | null {
+function copyHabit(source: PersistHabit, fallbackDate: string): PersistHabit | null {
   if (source === null || source === undefined) {
     return null;
   }
@@ -379,7 +405,11 @@ function copyHabit(source: PersistHabit): PersistHabit | null {
   if (habit.color.length === 0) {
     habit.color = Theme.custom;
   }
-  habit.createdDate = textOf(source.createdDate);
+  const createdDate = textOf(source.createdDate);
+  habit.createdDate = isDateKey(createdDate) ? createdDate : fallbackDate;
+  if (!isDateKey(habit.createdDate)) {
+    habit.createdDate = today();
+  }
   return habit;
 }
 

@@ -18,6 +18,7 @@ import { DayMark, HabitStat } from '../model/StatsModel';
 import { WaterLimit } from '../model/WaterModel';
 import { greeting, today } from '../utils/DateUtil';
 import { GlobalContext } from '../utils/GlobalContext';
+import { Layout } from '../utils/Layout';
 import { flushStoreNow, readStore, writeStore } from '../utils/StorageUtil';
 import { Theme } from '../utils/Theme';
 
@@ -131,9 +132,19 @@ struct Index {
           }
           .tabBar(this.tabBuilder('统计', 2))
         }
-        .barHeight(56)
+        .barStyle(TabBarStyle.SIDEBAR_ADAPTABLE)
+        .barDisplayModeBreakpoint({
+          sm: TabBarDisplayMode.BOTTOM_TABBAR,
+          md: TabBarDisplayMode.SIDEBAR,
+          lg: TabBarDisplayMode.SIDEBAR
+        })
+        .sidebarPosition(BarPosition.Start)
+        .sidebarDisplayStyle(TabsSidebarDisplayStyle.DISPLACE)
+        .sidebarWidth(96)
+        .minSidebarWidth(72)
+        .maxSidebarWidth(160)
         .barMode(BarMode.Fixed)
-        .barBackgroundColor(Theme.paper)
+        .barBackgroundColor(Theme.card)
         .scrollable(true)
         .animationDuration(200)
         .onChange((index: number) => {
@@ -144,7 +155,7 @@ struct Index {
       } else {
         Column() {
           Text('正在整理今天的记录')
-            .fontSize(16)
+            .fontSize(Layout.fontSubtitle)
             .fontColor(Theme.muted)
         }
         .width('100%')
@@ -161,19 +172,21 @@ struct Index {
   tabBuilder(title: string, index: number) {
     Column() {
       Text(title)
-        .fontSize(15)
-        .fontWeight(this.currentTab === index ? FontWeight.Bold : FontWeight.Normal)
+        .fontSize(Layout.fontBody)
+        .fontWeight(this.currentTab === index ? FontWeight.Medium : FontWeight.Normal)
         .fontColor(this.currentTab === index ? Theme.water : Theme.muted)
-      Column()
-        .width(16)
-        .height(3)
-        .margin({ top: 4 })
-        .borderRadius(2)
-        .backgroundColor(this.currentTab === index ? Theme.water : '#00000000')
     }
     .width('100%')
-    .height('100%')
+    .height(Layout.button)
     .justifyContent(FlexAlign.Center)
+    .margin({
+      left: Layout.space8,
+      right: Layout.space8,
+      top: Layout.space4,
+      bottom: Layout.space4
+    })
+    .borderRadius(Layout.radius12)
+    .backgroundColor(this.currentTab === index ? Theme.waterSoft : Theme.clear)
   }
 
   private loadData(): void {

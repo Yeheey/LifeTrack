@@ -1,3 +1,4 @@
+import { Layout } from '../utils/Layout';
 import { Theme } from '../utils/Theme';
 
 @Component
@@ -23,23 +24,24 @@ export struct ProgressRing {
   build() {
     Stack({ alignContent: Alignment.Center }) {
       Progress({ value: this.shown(), total: this.safeTotal(), type: ProgressType.Ring })
-        .width(168)
-        .height(168)
+        .width('100%')
+        .height('100%')
         .color(this.color)
         .backgroundColor(Theme.track)
         .style({ strokeWidth: 12, enableScanEffect: false })
       Column() {
         Text(`${this.shown()}`)
-          .fontSize(32)
+          .fontSize(Layout.fontDisplay)
           .fontWeight(FontWeight.Bold)
           .fontColor(Theme.ink)
         Text(`/ ${this.total} ml`)
-          .fontSize(12)
+          .fontSize(Layout.fontCaption)
           .fontColor(Theme.muted)
-          .margin({ top: 2 })
+          .margin({ top: Layout.space4 })
       }
     }
-    .width(168)
-    .height(168)
+    .width('70%')
+    .aspectRatio(1)
+    .constraintSize({ minWidth: 140, maxWidth: 200 })
   }
 }

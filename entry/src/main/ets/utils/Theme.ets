@@ -8,6 +8,8 @@ export class Theme {
   static readonly waterSoft: string = '#E7F1F4';
   static readonly good: string = '#2F6F4E';
   static readonly goodSoft: string = '#E5F2EB';
+  static readonly goodLine: string = '#D5E8DC';
+  static readonly clear: string = '#00000000';
   static readonly partial: string = '#E0A15A';
   static readonly track: string = '#E4D9CC';
   static readonly future: string = '#EFE8DF';

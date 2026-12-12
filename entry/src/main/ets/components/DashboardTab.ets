@@ -1,4 +1,5 @@
 import { Habit, HabitType } from '../model/HabitModel';
+import { Layout } from '../utils/Layout';
 import { Theme } from '../utils/Theme';
 import { HabitCard } from './HabitCard';
 import { ProgressRing } from './ProgressRing';
@@ -63,111 +64,136 @@ export struct DashboardTab {
       Column() {
         Row() {
           Text('生活轨迹')
-            .fontSize(13)
+            .fontSize(Layout.fontBody)
             .fontColor(Theme.water)
-            .letterSpacing(1)
           Blank()
           Text(this.dateLabel)
-            .fontSize(12)
+            .fontSize(Layout.fontCaption)
             .fontColor(Theme.muted)
         }
         .width('100%')
 
         Text(this.greeting)
           .width('100%')
-          .fontSize(22)
+          .fontSize(Layout.fontHeadline)
           .fontWeight(FontWeight.Bold)
           .fontColor(Theme.ink)
-          .margin({ top: 6 })
+          .margin({ top: Layout.space8 })
 
-        Column() {
-          Text('今日饮水')
-            .width('100%')
-            .fontSize(13)
-            .fontColor(Theme.muted)
-          ProgressRing({
-            current: this.todayWater,
-            total: this.waterGoal,
-            color: this.ringColor
-          })
-            .margin({ top: 8 })
-          Text(this.waterCaption())
-            .fontSize(13)
-            .fontColor(Theme.muted)
-            .margin({ top: 8 })
-          Row() {
-            this.waterButton('+150', 150, false)
-            this.waterButton('+250', 250, true)
-            this.waterButton('+500', 500, false)
-            this.waterButton('−250', -250, false)
+        GridRow({
+          columns: { xs: 4, sm: 4, md: 8, lg: 12, xl: 12, xxl: 12 },
+          gutter: { x: Layout.space16, y: Layout.space16 },
+          breakpoints: { reference: BreakpointsReference.ComponentSize }
+        }) {
+          GridCol({ span: { xs: 4, sm: 4, md: 4, lg: 5, xl: 4, xxl: 4 } }) {
+            this.waterCard()
           }
-          .width('100%')
-          .margin({ top: 16 })
+          GridCol({ span: { xs: 4, sm: 4, md: 4, lg: 7, xl: 8, xxl: 8 } }) {
+            this.habitList()
+          }
         }
         .width('100%')
-        .padding(18)
-        .margin({ top: 18 })
-        .alignItems(HorizontalAlign.Center)
-        .backgroundColor(Theme.card)
-        .borderRadius(24)
-        .border({ width: 1, color: Theme.line })
-
-        Row() {
-          Text('今日习惯')
-            .fontSize(18)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(Theme.ink)
-          Blank()
-          Text(`${this.doneCount()}/${this.habits.length}`)
-            .fontSize(13)
-            .fontColor(Theme.muted)
-        }
-        .width('100%')
-        .margin({ top: 22, bottom: 12 })
-
-        if (this.habits.length === 0) {
-          Text('还没有习惯。到「习惯」页添加一个。')
-            .width('100%')
-            .fontSize(14)
-            .fontColor(Theme.muted)
-        } else {
-          ForEach(this.habits, (item: Habit) => {
-            HabitCard({
-              habit: item,
-              action: this.actionOf(item),
-              onToggle: (): void => this.onToggle(item.id),
-              onStep: (delta: number): void => this.onStep(item.id, delta)
-            })
-          }, (item: Habit) => item.id)
-        }
+        .margin({ top: Layout.space16 })
       }
       .width('100%')
+      .constraintSize({ maxWidth: Layout.contentMax })
       .padding({
-        left: 20,
-        right: 20,
-        top: 12,
-        bottom: 24
+        left: Layout.space16,
+        right: Layout.space16,
+        top: Layout.space16,
+        bottom: Layout.space24
       })
     }
     .width('100%')
     .height('100%')
     .scrollBar(BarState.Off)
     .edgeEffect(EdgeEffect.Spring)
-    .align(Alignment.TopStart)
+    .align(Alignment.Top)
+  }
+
+  @Builder
+  waterCard() {
+    Column() {
+      Text('今日饮水')
+        .width('100%')
+        .fontSize(Layout.fontBody)
+        .fontColor(Theme.muted)
+      ProgressRing({
+        current: this.todayWater,
+        total: this.waterGoal,
+        color: this.ringColor
+      })
+        .margin({ top: Layout.space12 })
+      Text(this.waterCaption())
+        .fontSize(Layout.fontBody)
+        .fontColor(Theme.muted)
+        .margin({ top: Layout.space8 })
+      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceBetween }) {
+        this.waterButton('+150', 150, false)
+        this.waterButton('+250', 250, true)
+        this.waterButton('+500', 500, false)
+        this.waterButton('−250', -250, false)
+      }
+      .width('100%')
+      .margin({ top: Layout.space8 })
+    }
+    .width('100%')
+    .padding(Layout.space16)
+    .alignItems(HorizontalAlign.Center)
+    .backgroundColor(Theme.card)
+    .borderRadius(Layout.radius16)
+    .border({ width: 1, color: Theme.line })
+  }
+
+  @Builder
+  habitList() {
+    Column() {
+      Row() {
+        Text('今日习惯')
+          .fontSize(Layout.fontTitle)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(Theme.ink)
+        Blank()
+        Text(`${this.doneCount()}/${this.habits.length}`)
+          .fontSize(Layout.fontBody)
+          .fontColor(Theme.muted)
+      }
+      .width('100%')
+      .margin({ bottom: Layout.space12 })
+
+      if (this.habits.length === 0) {
+        Text('还没有习惯。到「习惯」页添加一个。')
+          .width('100%')
+          .fontSize(Layout.fontBody)
+          .fontColor(Theme.muted)
+          .padding({ top: Layout.space8, bottom: Layout.space8 })
+      } else {
+        ForEach(this.habits, (item: Habit) => {
+          HabitCard({
+            habit: item,
+            action: this.actionOf(item),
+            onToggle: (): void => this.onToggle(item.id),
+            onStep: (delta: number): void => this.onStep(item.id, delta)
+          })
+        }, (item: Habit) => item.id)
+      }
+    }
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
   }
 
   @Builder
   waterButton(label: string, amount: number, primary: boolean) {
     Text(label)
-      .fontSize(14)
+      .fontSize(Layout.fontBody)
       .fontWeight(FontWeight.Medium)
       .fontColor(primary ? Theme.card : Theme.water)
       .textAlign(TextAlign.Center)
-      .height(40)
-      .layoutWeight(1)
-      .margin({ left: 3, right: 3 })
+      .height(Layout.touch)
+      .width('48%')
+      .margin({ top: Layout.space8 })
       .backgroundColor(primary ? this.ringColor : Theme.waterSoft)
-      .borderRadius(20)
+      .borderRadius(Layout.radius20)
       .onClick(() => {
         this.onAddWater(amount);
       })

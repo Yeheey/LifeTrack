@@ -6,6 +6,7 @@ import {
   typeChoices
 } from '../model/HabitModel';
 import { WaterLimit } from '../model/WaterModel';
+import { Layout } from '../utils/Layout';
 import { Theme } from '../utils/Theme';
 import { NumberStepper } from './NumberStepper';
 
@@ -60,21 +61,21 @@ export struct HabitEditDialog {
       Column() {
         Text(this.editing ? '编辑习惯' : '新习惯')
           .width('100%')
-          .fontSize(20)
+          .fontSize(Layout.fontTitle)
           .fontWeight(FontWeight.Bold)
           .fontColor(Theme.ink)
 
         this.sectionLabel('名称')
         TextInput({ text: this.name, placeholder: '例如：拉伸 10 分钟' })
           .width('100%')
-          .height(44)
-          .fontSize(16)
+          .height(Layout.button)
+          .fontSize(Layout.fontSubtitle)
           .fontColor(Theme.ink)
           .placeholderColor(Theme.muted)
           .caretColor(Theme.water)
           .backgroundColor(Theme.paper)
-          .borderRadius(12)
-          .padding({ left: 12, right: 12 })
+          .borderRadius(Layout.radius12)
+          .padding({ left: Layout.space12, right: Layout.space12 })
           .maxLength(12)
           .onChange((value: string) => {
             this.name = value;
@@ -84,12 +85,14 @@ export struct HabitEditDialog {
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(typeChoices(), (item: TypeChoice) => {
             Text(item.label)
-              .fontSize(13)
+              .fontSize(Layout.fontBody)
               .fontColor(this.typeValue === item.value ? Theme.card : Theme.ink)
-              .padding({ left: 12, right: 12, top: 6, bottom: 6 })
-              .margin({ right: 8, bottom: 8 })
+              .textAlign(TextAlign.Center)
+              .constraintSize({ minHeight: 36 })
+              .padding({ left: Layout.space16, right: Layout.space16 })
+              .margin({ right: Layout.space8, bottom: Layout.space8 })
               .backgroundColor(this.typeValue === item.value ? Theme.ink : Theme.paper)
-              .borderRadius(14)
+              .borderRadius(Layout.radius20)
               .onClick(() => {
                 this.selectType(item.value);
               })
@@ -102,12 +105,12 @@ export struct HabitEditDialog {
           ForEach(iconChoices(), (item: string) => {
             Text(item)
               .fontSize(18)
-              .width(36)
-              .height(36)
+              .width(Layout.touch)
+              .height(Layout.touch)
               .textAlign(TextAlign.Center)
-              .margin({ right: 8, bottom: 8 })
+              .margin({ right: Layout.space8, bottom: Layout.space8 })
               .backgroundColor(this.icon === item ? Theme.ink : Theme.paper)
-              .borderRadius(10)
+              .borderRadius(Layout.radius12)
               .onClick(() => {
                 this.icon = item;
               })
@@ -124,10 +127,10 @@ export struct HabitEditDialog {
                 .height(22)
                 .fill(item)
             }
-            .width(34)
-            .height(34)
-            .margin({ right: 8, bottom: 8 })
-            .borderRadius(17)
+            .width(Layout.touch)
+            .height(Layout.touch)
+            .margin({ right: Layout.space8, bottom: Layout.space8 })
+            .borderRadius(Layout.radius20)
             .border({
               width: this.color === item ? 2 : 0,
               color: Theme.ink
@@ -141,7 +144,7 @@ export struct HabitEditDialog {
 
         Row() {
           Text(this.typeValue === HabitType.WATER ? '每日毫升' : '每日次数')
-            .fontSize(14)
+            .fontSize(Layout.fontBody)
             .fontColor(Theme.ink)
             .layoutWeight(1)
           NumberStepper({
@@ -155,51 +158,53 @@ export struct HabitEditDialog {
           })
         }
         .width('100%')
-        .margin({ top: 8 })
+        .margin({ top: Layout.space8 })
         .alignItems(VerticalAlign.Center)
 
         Row() {
           Text('取消')
             .layoutWeight(1)
-            .height(44)
+            .height(Layout.button)
             .textAlign(TextAlign.Center)
-            .fontSize(15)
+            .fontSize(Layout.fontSubtitle)
             .fontColor(Theme.muted)
             .onClick(() => {
               this.closeDialog();
             })
           Text('保存')
             .layoutWeight(1)
-            .height(44)
+            .height(Layout.button)
             .textAlign(TextAlign.Center)
-            .fontSize(15)
+            .fontSize(Layout.fontSubtitle)
             .fontWeight(FontWeight.Medium)
             .fontColor(Theme.card)
             .backgroundColor(Theme.ink)
-            .borderRadius(22)
+            .borderRadius(Layout.radius20)
             .onClick(() => {
               this.onSave();
             })
         }
         .width('100%')
-        .margin({ top: 18 })
+        .margin({ top: Layout.space16 })
 
         if (this.editing) {
           Text('删除这个习惯')
-            .fontSize(14)
+            .fontSize(Layout.fontBody)
             .fontColor(Theme.diet)
-            .margin({ top: 16 })
+            .height(Layout.touch)
+            .margin({ top: Layout.space8 })
             .onClick(() => {
               this.onDelete();
             })
         }
       }
-      .width(300)
-      .padding(22)
+      .width('100%')
+      .padding(Layout.space16)
       .backgroundColor(Theme.card)
-      .borderRadius(24)
+      .borderRadius(Layout.radius16)
     }
-    .constraintSize({ maxHeight: 560 })
+    .width('88%')
+    .constraintSize({ maxWidth: Layout.dialogMax, maxHeight: '80%' })
     .scrollBar(BarState.Off)
   }
 
@@ -207,8 +212,8 @@ export struct HabitEditDialog {
   sectionLabel(text: string) {
     Text(text)
       .width('100%')
-      .fontSize(12)
+      .fontSize(Layout.fontCaption)
       .fontColor(Theme.muted)
-      .margin({ top: 14, bottom: 8 })
+      .margin({ top: Layout.space16, bottom: Layout.space8 })
   }
 }

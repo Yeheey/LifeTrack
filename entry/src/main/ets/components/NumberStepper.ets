@@ -1,3 +1,4 @@
+import { Layout } from '../utils/Layout';
 import { Theme } from '../utils/Theme';
 
 @Component
@@ -36,28 +37,29 @@ export struct NumberStepper {
       Text('−')
         .fontSize(18)
         .fontColor(Theme.ink)
-        .width(36)
-        .height(36)
+        .width(Layout.touch)
+        .height(Layout.touch)
         .textAlign(TextAlign.Center)
         .backgroundColor(Theme.paper)
-        .borderRadius(18)
+        .borderRadius(Layout.radius20)
         .onClick(() => {
           this.bump(-this.step);
         })
       Text(this.label())
-        .fontSize(15)
+        .fontSize(Layout.fontSubtitle)
         .fontWeight(FontWeight.Medium)
         .fontColor(Theme.ink)
-        .width(92)
+        .constraintSize({ minWidth: 72 })
         .textAlign(TextAlign.Center)
+        .margin({ left: Layout.space4, right: Layout.space4 })
       Text('+')
         .fontSize(18)
         .fontColor(Theme.ink)
-        .width(36)
-        .height(36)
+        .width(Layout.touch)
+        .height(Layout.touch)
         .textAlign(TextAlign.Center)
         .backgroundColor(Theme.paper)
-        .borderRadius(18)
+        .borderRadius(Layout.radius20)
         .onClick(() => {
           this.bump(this.step);
         })
